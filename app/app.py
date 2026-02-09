@@ -85,7 +85,7 @@ class ColorNet(nn.Module):
         return self.final(u4)  # Generate final AB channels
 
 # --- Streamlit App ---
-st.set_page_config(page_title="Neural Colorizer", layout="wide")
+st.set_page_config(page_title="Neural Colorizer", layout="wide", page_icon="🎨")
 st.title("🎨 Neural Colorizer")
 st.markdown("""
 Transform your black and white pictures into color using **Deep Learning** (ResNet18 + U-Net).
@@ -93,19 +93,43 @@ Transform your black and white pictures into color using **Deep Learning** (ResN
 """)
 
 # Sidebar
-st.sidebar.header("Post-Processing Settings")
+st.sidebar.header("⚙️ Settings")
+
+# Model Selection
+selected_model = st.sidebar.selectbox(
+    "Choose Model:",
+    (
+        "General", 
+        "Portraits", 
+        "Landscapes",
+        "Pets", 
+        "Wildlife"
+    )
+)
+
+# Map model names to their corresponding filenames
+model_map = {
+    "General": "general_model.pth",
+    "Portraits": "faces_model.pth",
+    "Landscapes": "landscapes_model.pth",
+    "Pets": "pets_model.pth",
+    "Wildlife": "wildlife_model.pth"
+}
+
+model_filename = model_map[selected_model]
+
 saturation_boost = st.sidebar.slider("Saturation Boost", 0.5, 3.0, 1.2, 0.1)
 st.sidebar.info("Tip: If the image looks too 'washed out', increase the Boost to 1.5 or 2.0.")
 
 # Load model
 @st.cache_resource
-def load_model():
+def load_model(model_filename):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = ColorNet().to(device)
     
     try:
         current_dir = os.path.dirname(os.path.abspath(__file__))
-        model_path = os.path.join(current_dir, "..", "models", "model.pth")
+        model_path = os.path.join(current_dir, "..", "models", model_filename)
         
         state_dict = torch.load(model_path, map_location=device)
         model.load_state_dict(state_dict)
@@ -114,13 +138,13 @@ def load_model():
     except FileNotFoundError:
         return None, None
     except Exception as e:
-        st.error(f"Error loading model: {e}")
+        st.error(f"Error loading {model_filename}: {e}")
         return None, None
 
-model, device = load_model()
+model, device = load_model(model_filename)
 
 if model is None:
-    st.error("Error: File 'model.pth' not found! Please place it in the models folder.")
+    st.error(f"Error: File '{model_filename}' not found! Please place it in the models folder.")
 else:
     # Interface
     uploaded_file = st.file_uploader("Upload a photo (JPG/PNG)", type=["jpg", "png", "jpeg"])
@@ -134,7 +158,7 @@ else:
         original_size = img_np.shape[:2] # (Height, Width)
 
         with col1:
-            st.image(image, caption="Original (Black and White)", use_container_width=True)
+            st.image(image, caption="Original (Black and White)", width="stretch")
 
         # Button to colorize
         if st.button("Colorize Image 🖌️"):
@@ -186,7 +210,7 @@ else:
                     final_rgb = np.clip(color.lab2rgb(final_lab), 0, 1)
 
             with col2:
-                st.image(final_rgb, caption="Colorized Result", use_container_width=True)
+                st.image(final_rgb, caption=f"Colorized Result with {selected_model} Model", width="stretch")
             
             # Download
             im_pil = Image.fromarray((final_rgb * 255).astype(np.uint8))
@@ -197,6 +221,6 @@ else:
             st.download_button(
                 label="Download Colorized Image",
                 data=byte_im,
-                file_name=f"{uploaded_file.name.rsplit('.', 1)[0]}_colorized.png",
+                file_name=f"{uploaded_file.name.rsplit('.', 1)[0]}_colorized_{selected_model}.png",
                 mime="image/png"
             )
